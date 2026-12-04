@@ -91,8 +91,42 @@ export default function PerfScreen() {
     }
   }, []);
 
-  /**
-   * Mount cost = time until the JS thread is free again after the list committed
+      const [jsFps, setJsFps] = useState<number | null>(null);
+      const [minFps, setMinFps] = useState<number | null>(null);
+      const minRef = useRef<number | null>(null);
+
+      /**
+       * Live frame rate from requestAnimationFrame: it counts the frames actually
+       * delivered in each 500 ms window, so it keeps reading even when the list is
+       * not scrolling and never shows a blank value. Flail the list while looking at
+       * it and the numbers in the panel are the measured FPS for the report.
+       */
+      useEffect(() => {
+        let frames = 0;
+        let windowStart = Date.now();
+        let raf = 0;
+        const tick = () => {
+          frames += 1;
+          const now = Date.now();
+          const elapsed = now - windowStart;
+          if (elapsed >= 500) {
+            const value = Math.round((frames * 1000) / elapsed);
+            setJsFps(value);
+            if (minRef.current == null || value < minRef.current) {
+              minRef.current = value;
+              setMinFps(value);
+            }
+            frames = 0;
+            windowStart = now;
+          }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(raf);
+      }, []);
+
+      /**
+       * Mount cost = time until the JS thread is free again after the list committed
    * (a 0 ms timer only fires once the synchronous mount work is done).
    * ScrollView mounts 1,000 rows in that window, FlatList only ~10.
    */
@@ -144,12 +178,12 @@ export default function PerfScreen() {
           <Text style={styles.statLabel}>rows mounted</Text>
         </View>
         <View style={styles.stat}>
-          <Text style={styles.statValue}>{fps ?? '—'}</Text>
-          <Text style={styles.statLabel}>scroll FPS</Text>
+              <Text style={styles.statValue}>{jsFps ?? '—'}</Text>
+              <Text style={styles.statLabel}>JS FPS</Text>
         </View>
         <View style={styles.stat}>
-          <Text style={styles.statValue}>{TOTAL}</Text>
-          <Text style={styles.statLabel}>total items</Text>
+              <Text style={styles.statValue}>{minFps ?? '—'}</Text>
+              <Text style={styles.statLabel}>min FPS</Text>
         </View>
       </View>
 

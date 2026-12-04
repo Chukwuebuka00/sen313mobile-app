@@ -9,21 +9,21 @@ export type Stock = {
 export const stocks: Stock[] = [
   {
     id: 's1',
-    name: 'Millimando',
+    name: 'Millmando',
     rating: '0.523',
     returnLabel: '15.8% returns in 3 months',
     image: 'https://images.unsplash.com/photo-1466611653911-95081537e5b7?w=600&q=70',
   },
   {
     id: 's2',
-    name: 'Millimando',
+    name: 'Millmando',
     rating: '0.267',
     returnLabel: '7.5% returns in 9 months',
     image: 'https://images.unsplash.com/photo-1509391366360-2e959784a276?w=600&q=70',
   },
   {
     id: 's3',
-    name: 'Millimando',
+    name: 'Millmando',
     rating: '0.411',
     returnLabel: '11.2% returns in 6 months',
     image: 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=600&q=70',
