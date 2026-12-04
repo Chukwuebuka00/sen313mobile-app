@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -57,20 +57,54 @@ function Row({ item, index }: { item: (typeof DATA)[number]; index: number }) {
   );
 }
 
+/** Web preview helper: index.html?tab=perf&mode=flatlist */
+function initialMode(): Mode {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const p = new URLSearchParams(window.location.search).get('mode');
+    if (p === 'flatlist' || p === 'scrollview') return p as Mode;
+  }
+  return 'scrollview';
+}
+
 export default function PerfScreen() {
-  const [mode, setMode] = useState<Mode>('scrollview');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [mountMs, setMountMs] = useState<number | null>(null);
   const [runId, setRunId] = useState(0);
 
-  const start = useMemo(() => Date.now(), [runId]);
+  /**
+   * Mount time: from the moment we asked the list to mount until the container
+   * reports its final content size (ScrollView: after all 1,000 rows lay out,
+   * FlatList: after the first ~10). Same measurement in both modes.
+   */
+  const [t0, setT0] = useState(() => Date.now());
+  const [fps, setFps] = useState<number | null>(null);
+  const lastTs = useRef<number | null>(null);
 
-  const markMounted = useCallback(() => {
-    setMountMs(Date.now() - start);
-  }, [start]);
+  /** Live scroll frame rate, from the gap between scroll events. */
+  const onScroll = useCallback((e: { nativeEvent: { timestamp?: number } }) => {
+    const ts = e.nativeEvent.timestamp ?? Date.now();
+    const prev = lastTs.current;
+    lastTs.current = ts;
+    if (prev != null) {
+      const delta = ts - prev;
+      if (delta > 0 && delta < 200) setFps(Math.round(1000 / delta));
+    }
+  }, []);
+
+  /**
+   * Mount cost = time until the JS thread is free again after the list committed
+   * (a 0 ms timer only fires once the synchronous mount work is done).
+   * ScrollView mounts 1,000 rows in that window, FlatList only ~10.
+   */
+  useEffect(() => {
+    const id = setTimeout(() => setMountMs(Date.now() - t0), 0);
+    return () => clearTimeout(id);
+  }, [mode, runId, t0]);
 
   const switchMode = (next: Mode) => {
     setMode(next);
     setMountMs(null);
+    setT0(Date.now());
     setRunId((n) => n + 1);
   };
 
@@ -86,7 +120,7 @@ export default function PerfScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>List performance</Text>
         <Text style={styles.sub}>
-          1,000 items · {Platform.OS === 'ios' ? 'iOS' : 'Android'} runtime
+          1,000 items · {Platform.OS} runtime
         </Text>
       </View>
 
@@ -110,8 +144,8 @@ export default function PerfScreen() {
           <Text style={styles.statLabel}>rows mounted</Text>
         </View>
         <View style={styles.stat}>
-          <Text style={styles.statValue}>{mountMs ?? '—'}</Text>
-          <Text style={styles.statLabel}>first render (ms)</Text>
+          <Text style={styles.statValue}>{fps ?? '—'}</Text>
+          <Text style={styles.statLabel}>scroll FPS</Text>
         </View>
         <View style={styles.stat}>
           <Text style={styles.statValue}>{TOTAL}</Text>
@@ -128,7 +162,8 @@ export default function PerfScreen() {
         <ScrollView
           key={`sv-${runId}`}
           style={styles.list}
-          onContentSizeChange={markMounted}
+          onScroll={onScroll}
+          scrollEventThrottle={1}
           showsVerticalScrollIndicator={false}
           removeClippedSubviews={false}
         >
@@ -143,7 +178,8 @@ export default function PerfScreen() {
           renderItem={renderItem}
           keyExtractor={(item) => item.id}
           style={styles.list}
-          onLayout={markMounted}
+          onScroll={onScroll}
+          scrollEventThrottle={1}
           showsVerticalScrollIndicator={false}
           initialNumToRender={10}
           maxToRenderPerBatch={10}

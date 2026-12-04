@@ -15,8 +15,12 @@ export default function PlatformScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Platform styling</Text>
         <Text style={styles.sub}>
-          Running on {Platform.OS} {Platform.Version} ·{' '}
-          {Platform.OS === 'ios' ? 'shadowColor / offset / opacity / radius' : 'elevation + border'}
+          Running on {Platform.OS}
+          {Platform.OS === 'ios'
+            ? ' · soft CALayer shadow (shadowColor / offset / opacity / radius)'
+            : Platform.OS === 'android'
+              ? ' · elevation + hairline border'
+              : ' · web preview (no native shadow engine)'}
         </Text>
       </View>
 
