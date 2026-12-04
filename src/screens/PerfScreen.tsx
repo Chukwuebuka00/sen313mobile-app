@@ -1,0 +1,223 @@
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, radius, spacing, typography } from '../theme';
+
+/**
+ * ============================================================
+ * TASK 1 — LIST PERFORMANCE: ScrollView vs FlatList (1,000 items)
+ * ------------------------------------------------------------
+ * ScrollView mounts ALL 1,000 rows at once -> slow first paint,
+ * huge memory, janky scroll.
+ * FlatList virtualises: only ~10 rows are mounted at a time.
+ *
+ * How to measure:
+ *  - iOS: Cmd+D (simulator) -> "Perf Monitor" -> watch the JS/UI FPS while scrolling.
+ *  - Android: adb shell dumpsys gfxinfo com.chukwuebuka.sen313 framestats
+ *    or Dev Menu (Cmd+M) -> "Show Perf Monitor".
+ *  - The panel below also prints the first-render time measured in JS,
+ *    which is enough to show the difference even without an overlay.
+ * ============================================================
+ */
+
+type Mode = 'scrollview' | 'flatlist';
+
+const TOTAL = 1000;
+
+const buildData = () =>
+  Array.from({ length: TOTAL }, (_, i) => ({
+    id: String(i),
+    title: `Investment unit #${i + 1}`,
+    subtitle: `Tick ${(((i + 1) * 7919) % 9000) + 1000} · ${((i % 12) + 1)}% APR`,
+    tone: i % 2 === 0 ? colors.surface : colors.surfaceAlt,
+  }));
+
+const DATA = buildData();
+
+function Row({ item, index }: { item: (typeof DATA)[number]; index: number }) {
+  return (
+    <View style={[styles.row, { backgroundColor: item.tone }]}>
+      <View style={styles.indexBox}>
+        <Text style={styles.index}>{index + 1}</Text>
+      </View>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{item.title}</Text>
+        <Text style={styles.rowSub}>{item.subtitle}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+    </View>
+  );
+}
+
+export default function PerfScreen() {
+  const [mode, setMode] = useState<Mode>('scrollview');
+  const [mountMs, setMountMs] = useState<number | null>(null);
+  const [runId, setRunId] = useState(0);
+
+  const start = useMemo(() => Date.now(), [runId]);
+
+  const markMounted = useCallback(() => {
+    setMountMs(Date.now() - start);
+  }, [start]);
+
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setMountMs(null);
+    setRunId((n) => n + 1);
+  };
+
+  const renderItem = useCallback(
+    ({ item, index }: { item: (typeof DATA)[number]; index: number }) => (
+      <Row item={item} index={index} />
+    ),
+    []
+  );
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Text style={styles.title}>List performance</Text>
+        <Text style={styles.sub}>
+          1,000 items · {Platform.OS === 'ios' ? 'iOS' : 'Android'} runtime
+        </Text>
+      </View>
+
+      <View style={styles.segmented}>
+        {(['scrollview', 'flatlist'] as Mode[]).map((m) => (
+          <Pressable
+            key={m}
+            onPress={() => switchMode(m)}
+            style={[styles.segment, mode === m && styles.segmentActive]}
+          >
+            <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>
+              {m === 'scrollview' ? 'ScrollView' : 'FlatList'}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={styles.stats}>
+        <View style={styles.stat}>
+          <Text style={styles.statValue}>{mode === 'scrollview' ? TOTAL : '~10'}</Text>
+          <Text style={styles.statLabel}>rows mounted</Text>
+        </View>
+        <View style={styles.stat}>
+          <Text style={styles.statValue}>{mountMs ?? '—'}</Text>
+          <Text style={styles.statLabel}>first render (ms)</Text>
+        </View>
+        <View style={styles.stat}>
+          <Text style={styles.statValue}>{TOTAL}</Text>
+          <Text style={styles.statLabel}>total items</Text>
+        </View>
+      </View>
+
+      <Text style={styles.hint}>
+        Tip: open the Perf Monitor (⌘D on iOS simulator, ⌘M / Dev Menu on Android) and
+        scroll fast — ScrollView drops frames here, FlatList holds steady.
+      </Text>
+
+      {mode === 'scrollview' ? (
+        <ScrollView
+          key={`sv-${runId}`}
+          style={styles.list}
+          onContentSizeChange={markMounted}
+          showsVerticalScrollIndicator={false}
+          removeClippedSubviews={false}
+        >
+          {DATA.map((item, index) => (
+            <Row key={item.id} item={item} index={index} />
+          ))}
+        </ScrollView>
+      ) : (
+        <FlatList
+          key={`fl-${runId}`}
+          data={DATA}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          style={styles.list}
+          onLayout={markMounted}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews
+          getItemLayout={(_, index) => ({ length: 64, offset: 64 * index, index })}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg, paddingHorizontal: spacing.lg },
+  header: { paddingTop: spacing.sm, gap: spacing.xxs },
+  title: { ...typography.h2, color: colors.textPrimary },
+  sub: { ...typography.caption, color: colors.textSecondary },
+
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    padding: spacing.xs,
+    marginTop: spacing.md,
+    gap: spacing.xs,
+  },
+  segment: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+  },
+  segmentActive: { backgroundColor: colors.accentSoft },
+  segmentText: { ...typography.bodyStrong, color: colors.textSecondary },
+  segmentTextActive: { color: colors.accent },
+
+  stats: {
+    flexDirection: 'row',
+    marginTop: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    paddingVertical: spacing.md,
+  },
+  stat: { flex: 1, alignItems: 'center', gap: spacing.xxs },
+  statValue: { ...typography.h3, color: colors.textPrimary },
+  statLabel: { ...typography.micro, color: colors.textMuted },
+
+  hint: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+
+  list: { flex: 1 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    height: 64,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    marginBottom: spacing.xs,
+  },
+  indexBox: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.xs,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  index: { ...typography.micro, color: colors.textSecondary },
+  rowText: { flex: 1 },
+  rowTitle: { ...typography.bodyStrong, color: colors.textPrimary },
+  rowSub: { ...typography.caption, color: colors.textSecondary },
+});
