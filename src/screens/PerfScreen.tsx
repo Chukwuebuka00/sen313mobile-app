@@ -139,6 +139,9 @@ export default function PerfScreen() {
     setMode(next);
     setMountMs(null);
     setT0(Date.now());
+    setJsFps(null);
+    setMinFps(null);
+    minRef.current = null;
     setRunId((n) => n + 1);
   };
 
